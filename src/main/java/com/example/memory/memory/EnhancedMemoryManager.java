@@ -1,0 +1,307 @@
+package com.example.memory.memory;
+
+import com.example.memory.model.ChatMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Component
+public class EnhancedMemoryManager {
+    
+    @Autowired
+    private RedisTemplate<String, Object> redisTemplate;
+    
+    @Autowired
+    private VectorStore vectorStore;
+    
+    @Autowired(required = false)
+    private ChatClient chatClient;
+    
+    @Value("${memory.short-term.max-messages:10}")
+    private int maxShortTermMessages;
+    
+    @Value("${memory.short-term.ttl-hours:24}")
+    private int shortTermTTLHours;
+    
+    @Value("${memory.long-term.similarity-threshold:0.7}")
+    private double similarityThreshold;
+    
+    @Value("${memory.long-term.top-k:5}")
+    private int topK;
+    
+    // 短期记忆键名生成
+    private String getShortTermMemoryKey(String sessionId) {
+        return String.format("chat:memory:short:%s", sessionId);
+    }
+    
+    // 会话摘要键名生成
+    private String getSessionSummaryKey(String sessionId) {
+        return String.format("chat:memory:summary:%s", sessionId);
+    }
+    
+    // 消息计数键名
+    private String getMessageCountKey(String sessionId) {
+        return String.format("chat:memory:count:%s", sessionId);
+    }
+    
+    /**
+     * 获取短期记忆（最近N条对话）
+     */
+    @SuppressWarnings("unchecked")
+    public List<ChatMessage> getShortTermMemory(String sessionId) {
+        try {
+            String key = getShortTermMemoryKey(sessionId);
+            Object cached = redisTemplate.opsForValue().get(key);
+            if (cached instanceof List) {
+                return (List<ChatMessage>) cached;
+            }
+        } catch (Exception e) {
+            log.error("获取短期记忆失败: {}", e.getMessage());
+        }
+        return new ArrayList<>();
+    }
+    
+    /**
+     * 更新短期记忆
+     */
+    public void updateShortTermMemory(String sessionId, ChatMessage userMessage, 
+                                     ChatMessage assistantMessage) {
+        try {
+            String key = getShortTermMemoryKey(sessionId);
+            List<ChatMessage> messages = getShortTermMemory(sessionId);
+            
+            // 添加新消息
+            messages.add(userMessage);
+            messages.add(assistantMessage);
+            
+            // 保持最大消息数
+            if (messages.size() > maxShortTermMessages * 2) { // 乘以2因为包含user和assistant
+                messages = messages.subList(messages.size() - maxShortTermMessages * 2, 
+                                           messages.size());
+            }
+            
+            // 保存到Redis，设置TTL
+            redisTemplate.opsForValue().set(key, messages, 
+                shortTermTTLHours, TimeUnit.HOURS);
+            
+            // 更新消息计数
+            updateMessageCount(sessionId);
+            
+        } catch (Exception e) {
+            log.error("更新短期记忆失败: {}", e.getMessage());
+        }
+    }
+    
+    /**
+     * 检索相关长期记忆
+     */
+    public List<Document> getRelevantLongTermMemory(String sessionId, String query) {
+        try {
+            SearchRequest request = SearchRequest.query(query)
+                .withTopK(topK)
+                .withSimilarityThreshold(similarityThreshold)
+                .withFilterExpression(
+                    String.format("session_id == '%s'", sessionId)
+                );
+            
+            List<Document> documents = vectorStore.similaritySearch(request);
+            
+            // 更新访问计数
+            updateMemoryAccessCount(documents);
+            
+            return documents;
+            
+        } catch (Exception e) {
+            log.error("检索长期记忆失败: {}", e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+    
+    /**
+     * 保存到长期记忆
+     */
+    public void saveToLongTermMemory(String sessionId, String content, 
+                                    String memoryType, Double importanceScore) {
+        try {
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("session_id", sessionId);
+            metadata.put("memory_type", memoryType);
+            metadata.put("importance_score", importanceScore);
+            metadata.put("created_at", LocalDateTime.now().toString());
+            metadata.put("access_count", 0);
+            
+            Document document = new Document(content, metadata);
+            vectorStore.add(List.of(document));
+            
+            log.info("已保存长期记忆，sessionId: {}, type: {}", sessionId, memoryType);
+            
+        } catch (Exception e) {
+            log.error("保存长期记忆失败: {}", e.getMessage());
+        }
+    }
+    
+    /**
+     * 智能保存重要对话
+     */
+    public void saveImportantConversation(String sessionId, 
+                                         String userMessage, 
+                                         String assistantMessage) {
+        // 计算对话重要性
+        double importance = calculateConversationImportance(userMessage, assistantMessage);
+        
+        if (importance > 0.6) { // 重要性阈值
+            String content = String.format("用户: %s\n助理: %s", 
+                userMessage, assistantMessage);
+            
+            saveToLongTermMemory(sessionId, content, "CONVERSATION", importance);
+        }
+    }
+    
+    /**
+     * 生成会话摘要
+     */
+    public String generateSessionSummary(String sessionId) {
+        try {
+            List<ChatMessage> messages = getShortTermMemory(sessionId);
+            if (messages.isEmpty()) {
+                return "";
+            }
+            
+            // 构建摘要提示词
+            String conversationText = messages.stream()
+                .map(msg -> msg.getRole() + ": " + msg.getContent())
+                .collect(Collectors.joining("\n"));
+            
+            String prompt = String.format("""
+                请为以下对话生成一个简洁的摘要，突出关键信息和决策：
+                %s
+                
+                摘要（200字以内）：
+                """, conversationText);
+            
+            // 使用ChatClient生成摘要
+            if (chatClient != null) {
+                String summary = chatClient.prompt()
+                    .user(prompt)
+                    .call()
+                    .content();
+                
+                // 保存摘要到Redis
+                String summaryKey = getSessionSummaryKey(sessionId);
+                redisTemplate.opsForValue().set(summaryKey, summary, 
+                    7, TimeUnit.DAYS); // 摘要保存7天
+                
+                return summary;
+            }
+            
+        } catch (Exception e) {
+            log.error("生成会话摘要失败: {}", e.getMessage());
+        }
+        
+        return "";
+    }
+    
+    /**
+     * 获取会话摘要
+     */
+    public String getSessionSummary(String sessionId) {
+        try {
+            String key = getSessionSummaryKey(sessionId);
+            Object summary = redisTemplate.opsForValue().get(key);
+            return summary != null ? summary.toString() : "";
+        } catch (Exception e) {
+            log.error("获取会话摘要失败: {}", e.getMessage());
+            return "";
+        }
+    }
+    
+    /**
+     * 计算对话重要性（简化版）
+     */
+    private double calculateConversationImportance(String userMessage, 
+                                                  String assistantMessage) {
+        // 简单实现：基于关键词检测
+        Set<String> importantKeywords = Set.of(
+            "重要", "关键", "决定", "决策", "选择", "方案", "计划",
+            "important", "critical", "decision", "choose", "plan"
+        );
+        
+        String combined = userMessage.toLowerCase() + " " + assistantMessage.toLowerCase();
+        long keywordCount = importantKeywords.stream()
+            .filter(keyword -> combined.contains(keyword.toLowerCase()))
+            .count();
+        
+        // 基于回复长度
+        double lengthScore = Math.min(assistantMessage.length() / 500.0, 1.0);
+        
+        // 综合评分
+        return 0.3 * (keywordCount / 5.0) + 0.7 * lengthScore;
+    }
+    
+    /**
+     * 更新消息计数
+     */
+    private void updateMessageCount(String sessionId) {
+        try {
+            String key = getMessageCountKey(sessionId);
+            Long count = redisTemplate.opsForValue().increment(key);
+            
+            // 每N条消息触发摘要生成
+            if (count != null && count % 5 == 0) {
+                generateSessionSummary(sessionId);
+            }
+            
+            // 设置TTL
+            redisTemplate.expire(key, 30, TimeUnit.DAYS);
+            
+        } catch (Exception e) {
+            log.error("更新消息计数失败: {}", e.getMessage());
+        }
+    }
+    
+    /**
+     * 更新记忆访问计数
+     */
+    private void updateMemoryAccessCount(List<Document> documents) {
+        // 在实际生产中，这里可以更新数据库中的访问计数
+        documents.forEach(doc -> {
+            Map<String, Object> metadata = doc.getMetadata();
+            Integer accessCount = (Integer) metadata.getOrDefault("access_count", 0);
+            metadata.put("access_count", accessCount + 1);
+            metadata.put("last_accessed_at", LocalDateTime.now().toString());
+        });
+    }
+    
+    /**
+     * 清除会话记忆
+     */
+    public void clearSessionMemory(String sessionId) {
+        try {
+            // 清除短期记忆
+            redisTemplate.delete(getShortTermMemoryKey(sessionId));
+            
+            // 清除摘要
+            redisTemplate.delete(getSessionSummaryKey(sessionId));
+            
+            // 清除计数
+            redisTemplate.delete(getMessageCountKey(sessionId));
+            
+            log.info("已清除会话记忆，sessionId: {}", sessionId);
+            
+        } catch (Exception e) {
+            log.error("清除会话记忆失败: {}", e.getMessage());
+        }
+    }
+}
