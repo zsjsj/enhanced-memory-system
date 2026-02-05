@@ -1,16 +1,16 @@
 server:
-  port: 8080
+  port: 8081
 
 spring:
-  application:
-    name: enhanced-memory-system
-
-  # Elasticsearch 配置
   elasticsearch:
     uris: http://localhost:9200
-    username: elastic
-    password: changeme
-
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.autoconfigure.vectorstore.elasticsearch.ElasticsearchVectorStoreAutoConfiguration
+  application:
+    name: enhanced-memory-system
+  main:
+    allow-bean-definition-overriding: true
   # Redis 配置
   redis:
     host: localhost
@@ -35,10 +35,9 @@ spring:
           max-tokens: 1000
 
     # 向量存储配置
-    vectorstore:
-      elasticsearch:
-        index-name: chat_memory_index
-        dimensions: 1536
+    elasticsearch:
+      index-name: chat_memory_index # ES 索引名称
+      dimensions: 1536             # 向量维度
 
     # Redis 存储配置
     redis-store:

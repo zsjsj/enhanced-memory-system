@@ -6,6 +6,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+// import org.springframework.ai.vectorstore.elasticsearch.ElasticsearchVectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -23,7 +24,7 @@ public class EnhancedMemoryManager {
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
     
-    @Autowired
+    @Autowired(required = false)
     private VectorStore vectorStore;
     
     @Autowired(required = false)
@@ -80,21 +81,22 @@ public class EnhancedMemoryManager {
                                      ChatMessage assistantMessage) {
         try {
             String key = getShortTermMemoryKey(sessionId);
+            
+            // 获取现有记忆
             List<ChatMessage> messages = getShortTermMemory(sessionId);
             
             // 添加新消息
             messages.add(userMessage);
             messages.add(assistantMessage);
             
-            // 保持最大消息数
-            if (messages.size() > maxShortTermMessages * 2) { // 乘以2因为包含user和assistant
-                messages = messages.subList(messages.size() - maxShortTermMessages * 2, 
-                                           messages.size());
+            // 保持最大数量限制
+            if (messages.size() > maxShortTermMessages * 2) {
+                messages = messages.subList(messages.size() - maxShortTermMessages * 2, messages.size());
             }
             
-            // 保存到Redis，设置TTL
-            redisTemplate.opsForValue().set(key, messages, 
-                shortTermTTLHours, TimeUnit.HOURS);
+            // 保存到Redis
+            redisTemplate.opsForValue().set(key, messages);
+            redisTemplate.expire(key, shortTermTTLHours, TimeUnit.HOURS);
             
             // 更新消息计数
             updateMessageCount(sessionId);
@@ -105,7 +107,7 @@ public class EnhancedMemoryManager {
     }
     
     /**
-     * 检索相关长期记忆
+     * 获取相关长期记忆
      */
     public List<Document> getRelevantLongTermMemory(String sessionId, String query) {
         try {
@@ -113,7 +115,7 @@ public class EnhancedMemoryManager {
                 .withTopK(topK)
                 .withSimilarityThreshold(similarityThreshold)
                 .withFilterExpression(
-                    String.format("session_id == '%s'", sessionId)
+                    String.format("session_id:'%s'", sessionId)
                 );
             
             List<Document> documents = vectorStore.similaritySearch(request);
@@ -135,6 +137,11 @@ public class EnhancedMemoryManager {
     public void saveToLongTermMemory(String sessionId, String content, 
                                     String memoryType, Double importanceScore) {
         try {
+            if (vectorStore == null) {
+                log.warn("VectorStore未配置，无法保存长期记忆");
+                return;
+            }
+            
             Map<String, Object> metadata = new HashMap<>();
             metadata.put("session_id", sessionId);
             metadata.put("memory_type", memoryType);
@@ -145,7 +152,8 @@ public class EnhancedMemoryManager {
             Document document = new Document(content, metadata);
             vectorStore.add(List.of(document));
             
-            log.info("已保存长期记忆，sessionId: {}, type: {}", sessionId, memoryType);
+            log.debug("保存到长期记忆: session={}, type={}, score={}", 
+                     sessionId, memoryType, importanceScore);
             
         } catch (Exception e) {
             log.error("保存长期记忆失败: {}", e.getMessage());
@@ -153,64 +161,67 @@ public class EnhancedMemoryManager {
     }
     
     /**
-     * 智能保存重要对话
+     * 保存重要对话
      */
-    public void saveImportantConversation(String sessionId, 
-                                         String userMessage, 
+    public void saveImportantConversation(String sessionId, String userMessage, 
                                          String assistantMessage) {
-        // 计算对话重要性
-        double importance = calculateConversationImportance(userMessage, assistantMessage);
-        
-        if (importance > 0.6) { // 重要性阈值
-            String content = String.format("用户: %s\n助理: %s", 
-                userMessage, assistantMessage);
+        try {
+            double importance = calculateConversationImportance(userMessage, assistantMessage);
             
-            saveToLongTermMemory(sessionId, content, "CONVERSATION", importance);
+            if (importance > 0.6) { // 重要性阈值
+                String combinedContent = String.format("用户: %s\n助手: %s", 
+                                                     userMessage, assistantMessage);
+                
+                saveToLongTermMemory(sessionId, combinedContent, "CONVERSATION", importance);
+            }
+            
+        } catch (Exception e) {
+            log.error("保存重要对话失败: {}", e.getMessage());
         }
     }
     
     /**
      * 生成会话摘要
      */
-    public String generateSessionSummary(String sessionId) {
+    private void generateSessionSummary(String sessionId) {
         try {
-            List<ChatMessage> messages = getShortTermMemory(sessionId);
-            if (messages.isEmpty()) {
-                return "";
+            if (chatClient == null) {
+                log.warn("ChatClient未配置，跳过摘要生成");
+                return;
             }
+            
+            List<ChatMessage> messages = getShortTermMemory(sessionId);
+            if (messages.isEmpty()) return;
             
             // 构建摘要提示词
-            String conversationText = messages.stream()
-                .map(msg -> msg.getRole() + ": " + msg.getContent())
-                .collect(Collectors.joining("\n"));
+            StringBuilder summaryPrompt = new StringBuilder();
+            summaryPrompt.append("请为以下对话生成简洁的摘要：\n\n");
             
-            String prompt = String.format("""
-                请为以下对话生成一个简洁的摘要，突出关键信息和决策：
-                %s
-                
-                摘要（200字以内）：
-                """, conversationText);
+            messages.forEach(msg -> 
+                summaryPrompt.append(msg.getRole())
+                           .append(": ")
+                           .append(msg.getContent())
+                           .append("\n")
+            );
             
-            // 使用ChatClient生成摘要
-            if (chatClient != null) {
-                String summary = chatClient.prompt()
-                    .user(prompt)
-                    .call()
-                    .content();
-                
-                // 保存摘要到Redis
-                String summaryKey = getSessionSummaryKey(sessionId);
-                redisTemplate.opsForValue().set(summaryKey, summary, 
-                    7, TimeUnit.DAYS); // 摘要保存7天
-                
-                return summary;
-            }
+            summaryPrompt.append("\n请用中文总结这段对话的主要内容：");
+            
+            // 调用AI生成摘要
+//            String summary = chatClient.prompt()
+//                .user(summaryPrompt.toString())
+//                .call()
+//                .content();
+//            
+//            // 保存摘要
+//            String summaryKey = getSessionSummaryKey(sessionId);
+//            redisTemplate.opsForValue().set(summaryKey, summary);
+//            redisTemplate.expire(summaryKey, 30, TimeUnit.DAYS);
+//            
+//            log.debug("生成会话摘要: {}", summary);
             
         } catch (Exception e) {
             log.error("生成会话摘要失败: {}", e.getMessage());
         }
-        
-        return "";
     }
     
     /**
