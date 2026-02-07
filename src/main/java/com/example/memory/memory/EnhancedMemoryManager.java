@@ -1,6 +1,8 @@
 package com.example.memory.memory;
 
 import com.example.memory.model.ChatMessage;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
@@ -65,13 +67,126 @@ public class EnhancedMemoryManager {
         try {
             String key = getShortTermMemoryKey(sessionId);
             Object cached = redisTemplate.opsForValue().get(key);
-            if (cached instanceof List) {
-                return (List<ChatMessage>) cached;
+            
+            if (cached == null) {
+                return new ArrayList<>();
+            }
+            
+            // 尝试多种反序列化方式
+            List<ChatMessage> result = new ArrayList<>();
+            
+            if (cached instanceof List<?>) {
+                List<?> rawList = (List<?>) cached;
+                for (Object item : rawList) {
+                    ChatMessage msg = convertToChatMessageSafe(item);
+                    if (msg != null) {
+                        result.add(msg);
+                    }
+                }
+            } else {
+                // 单个对象的情况
+                ChatMessage msg = convertToChatMessageSafe(cached);
+                if (msg != null) {
+                    result.add(msg);
+                }
+            }
+            
+            return result;
+            
+        } catch (Exception e) {
+            log.warn("获取短期记忆失败: {}", e.getMessage());
+            // 出现序列化错误时，清理有问题的缓存
+            clearSessionCache(sessionId);
+            return new ArrayList<>();
+        }
+    }
+    
+    /**
+     * 安全地将对象转换为ChatMessage
+     */
+    private ChatMessage convertToChatMessageSafe(Object item) {
+        try {
+            if (item instanceof ChatMessage) {
+                return (ChatMessage) item;
+            } else if (item instanceof Map) {
+                return convertMapToChatMessage((Map<String, Object>) item);
+            } else if (item instanceof String) {
+                // 尝试JSON字符串反序列化
+                try {
+                    ObjectMapper mapper = new ObjectMapper();
+                    mapper.registerModule(new JavaTimeModule());
+                    return mapper.readValue((String) item, ChatMessage.class);
+                } catch (Exception jsonEx) {
+                    log.debug("JSON反序列化失败: {}", jsonEx.getMessage());
+                }
             }
         } catch (Exception e) {
-            log.error("获取短期记忆失败: {}", e.getMessage());
+            log.debug("转换ChatMessage失败: {}", e.getMessage());
         }
-        return new ArrayList<>();
+        return null;
+    }
+    
+    /**
+     * 从Map转换ChatMessage
+     */
+    private ChatMessage convertMapToChatMessage(Map<String, Object> map) {
+        try {
+            ChatMessage msg = new ChatMessage();
+            msg.setRole(getStringValue(map.get("role")));
+            msg.setContent(getStringValue(map.get("content")));
+            
+            // 处理时间戳
+            Object timestampObj = map.get("timestamp");
+            if (timestampObj instanceof String) {
+                try {
+                    msg.setTimestamp(java.time.LocalDateTime.parse((String) timestampObj));
+                } catch (Exception e) {
+                    msg.setTimestamp(java.time.LocalDateTime.now());
+                }
+            } else if (timestampObj instanceof java.time.LocalDateTime) {
+                msg.setTimestamp((java.time.LocalDateTime) timestampObj);
+            } else {
+                msg.setTimestamp(java.time.LocalDateTime.now());
+            }
+            
+            // 处理重要性
+            Object importanceObj = map.get("importance");
+            if (importanceObj instanceof Number) {
+                msg.setImportance(((Number) importanceObj).doubleValue());
+            } else if (importanceObj instanceof String) {
+                try {
+                    msg.setImportance(Double.parseDouble((String) importanceObj));
+                } catch (NumberFormatException e) {
+                    msg.setImportance(0.5);
+                }
+            }
+            
+            return msg;
+        } catch (Exception e) {
+            log.debug("Map转换失败: {}", e.getMessage());
+            return null;
+        }
+    }
+    
+    /**
+     * 安全获取字符串值
+     */
+    private String getStringValue(Object obj) {
+        return obj != null ? obj.toString() : "";
+    }
+    
+    /**
+     * 清理会话缓存
+     */
+    private void clearSessionCache(String sessionId) {
+        try {
+            redisTemplate.delete(getShortTermMemoryKey(sessionId));
+            redisTemplate.delete(getSessionSummaryKey(sessionId));
+            redisTemplate.delete(getMessageCountKey(sessionId));
+            log.info("已清理会话缓存: {}", sessionId);
+        } catch (Exception e) {
+            log.error("清理缓存失败: {}", e.getMessage());
+        }
     }
     
     /**
@@ -115,7 +230,7 @@ public class EnhancedMemoryManager {
                 .withTopK(topK)
                 .withSimilarityThreshold(similarityThreshold)
                 .withFilterExpression(
-                    String.format("session_id:'%s'", sessionId)
+                    String.format("session_id == \"%s\"", sessionId)  // 修正语法：使用 == 和双引号
                 );
             
             List<Document> documents = vectorStore.similaritySearch(request);

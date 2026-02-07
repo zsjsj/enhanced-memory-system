@@ -30,9 +30,21 @@ public class ChatController {
             @RequestParam String sessionId,
             
             @Parameter(description = "用户消息", required = true)
-            @RequestBody Map<String, String> request) {
+            @RequestBody(required = false) Map<String, Object> request) {
         
-        String message = request.get("message");
+        String message = null;
+        if (request != null && request.containsKey("message")) {
+            Object messageObj = request.get("message");
+            message = messageObj != null ? messageObj.toString() : "";
+        }
+        
+        // 验证必要参数
+        if (message == null || message.trim().isEmpty()) {
+            Map<String, Object> errorResult = new HashMap<>();
+            errorResult.put("success", false);
+            errorResult.put("error", "消息内容不能为空");
+            return ResponseEntity.badRequest().body(errorResult);
+        }
         
         log.info("收到聊天请求，sessionId: {}, message: {}", sessionId, message);
         

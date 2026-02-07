@@ -1,6 +1,6 @@
 package com.example.memory.service;
 
-import com.example.memory.client.DifyClient;
+import org.springframework.ai.chat.client.ChatClient;
 import com.example.memory.memory.EnhancedMemoryManager;
 import com.example.memory.model.ChatMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +20,7 @@ public class EnhancedChatService {
     private EnhancedMemoryManager memoryManager;
     
     @Autowired
-    private DifyClient difyClient;
+    private ChatClient chatClient;
     
     /**
      * 增强记忆的聊天服务
@@ -39,8 +39,11 @@ public class EnhancedChatService {
             
             log.debug("增强后的提示词长度: {}", enhancedPrompt.length());
             
-            // 3. 调用Dify API
-            String assistantResponse = difyClient.chat(sessionId, enhancedPrompt);
+            // 3. 调用DeepSeek API
+            String assistantResponse = chatClient.prompt()
+                .user(enhancedPrompt)
+                .call()
+                .content();
             
             // 4. 创建消息对象
             ChatMessage userMsg = new ChatMessage("user", userMessage);
@@ -87,7 +90,7 @@ public class EnhancedChatService {
                 Document doc = longTermMemory.get(i);
                 promptBuilder.append(i + 1)
                            .append(". ")
-                           .append(doc.getContent())
+                           .append(doc.getText())
                            .append("\n");
             }
             promptBuilder.append("\n");

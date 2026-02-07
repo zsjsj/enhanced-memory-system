@@ -27,12 +27,13 @@ spring:
   # Spring AI 配置
   ai:
     openai:
-      api-key: ${OPENAI_API_KEY:sk-your-key-here}
+      api-key: sk-bbf009cc12d34103bea1f03058a4d387
+      base-url: https://api.deepseek.com
       chat:
         options:
-          model: gpt-3.5-turbo
+          model: deepseek-chat
           temperature: 0.7
-          max-tokens: 1000
+          max-tokens: 2000
 
     # 向量存储配置
     elasticsearch:
@@ -45,12 +46,8 @@ spring:
         key-prefix: "chat:memory:"
         ttl: 1h
 
-# Dify API 配置
-dify:
-  api:
-    url: https://api.dify.ai/v1/chat-messages
-    key: ${DIFY_API_KEY:your-dify-api-key}
-    timeout: 30000
+# DeepSeek API 配置
+# DEEPSEEK_API_KEY环境变量需要设置为你的DeepSeek API密钥
 
 # 记忆配置
 memory:
