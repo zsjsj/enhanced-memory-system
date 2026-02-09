@@ -1,8 +1,12 @@
 package com.example.memory.config;
 
 import com.example.memory.memory.VectorStoreChatMemory;
+import org.elasticsearch.client.RestClient;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.elasticsearch.ElasticsearchVectorStore;
+import org.springframework.ai.vectorstore.elasticsearch.ElasticsearchVectorStoreOptions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -18,10 +22,14 @@ public class ElasticsearchConfig {
      * 注意：需要根据实际的Spring AI版本和Elasticsearch客户端调整实现
      */
     @Bean
-    public VectorStore vectorStore() {
-        // 返回null表示暂时不启用Elasticsearch向量存储
-        // 实际使用时需要配置具体的Elasticsearch连接和向量存储实现
-        return null;
+    public VectorStore vectorStore(RestClient restClient,
+                                   EmbeddingModel embeddingModel) {
+        ElasticsearchVectorStoreOptions options = new ElasticsearchVectorStoreOptions();
+        options.setIndexName("chat_memory_index");
+        return ElasticsearchVectorStore.builder(restClient, embeddingModel)
+                .options(options)
+                .initializeSchema(true)
+                .build();
     }
  
     /**

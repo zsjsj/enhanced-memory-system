@@ -35,7 +35,9 @@ public class DeepSeekConfig {
     @Bean
     public OpenAiApi openAiApi() {
         log.info("初始化DeepSeek API客户端，baseUrl: {}, model: {}", baseUrl, model);
-        return new OpenAiApi(baseUrl, deepSeekApiKey);
+        return  OpenAiApi.builder().apiKey(deepSeekApiKey).baseUrl(
+                baseUrl
+        ).build();
     }
 
     /**
@@ -49,7 +51,10 @@ public class DeepSeekConfig {
             .maxTokens(maxTokens)
             .build();
 
-        OpenAiChatModel chatModel = new OpenAiChatModel(openAiApi, options);
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .openAiApi(openAiApi)
+                .defaultOptions(options)
+                .build();
         log.info("DeepSeek聊天模型配置完成: model={}, temperature={}, maxTokens={}", 
                 model, temperature, maxTokens);
         return chatModel;

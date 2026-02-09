@@ -39,6 +39,8 @@ spring:
     elasticsearch:
       index-name: chat_memory_index # ES 索引名称
       dimensions: 1536             # 向量维度
+      similarity: cosine
+      initialize-schema: true
 
     # Redis 存储配置
     redis-store:

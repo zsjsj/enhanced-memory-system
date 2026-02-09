@@ -90,7 +90,7 @@ public class EnhancedChatService {
                 Document doc = longTermMemory.get(i);
                 promptBuilder.append(i + 1)
                            .append(". ")
-                           .append(doc.getText())
+                           .append(doc.getContent())
                            .append("\n");
             }
             promptBuilder.append("\n");
