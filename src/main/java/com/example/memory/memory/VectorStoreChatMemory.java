@@ -2,14 +2,18 @@ package com.example.memory.memory;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -30,19 +34,35 @@ public class VectorStoreChatMemory implements ChatMemory {
     }
     
     @Override
-    public List<Message> get(String conversationId, int lastN) {
+    public List<Message> get(String conversationId) {
         try {
-            // 简化的实现 - 直接返回空列表
-            // 实际使用时需要根据具体的VectorStore实现调整搜索逻辑
-            log.debug("VectorStoreChatMemory.get() 被调用，但返回空列表");
-            return new ArrayList<>();
-                
+            if (vectorStore == null) {
+                log.debug("VectorStore为空，无法检索聊天记忆");
+                return new ArrayList<>();
+            }
+
+      // 执行搜索请求
+            SearchRequest searchRequest = SearchRequest.query(conversationId).withTopK(10);
+
+
+            List<Document> documents = vectorStore.similaritySearch(searchRequest);
+
+            // 解析结果并转换为Message对象
+            List<Message> messages = documents.stream().map(
+                    document -> documentToMessage(document)
+                    ).collect(Collectors.toList());
+
+
+            log.debug("从VectorStore检索到{}条聊天记忆", messages.size());
+            return messages;
+
         } catch (Exception e) {
             log.error("从VectorStore获取聊天记忆失败: {}", e.getMessage());
             return new ArrayList<>();
         }
     }
-    
+
+
     @Override
     public void add(String conversationId, List<Message> messages) {
         try {
@@ -61,7 +81,7 @@ public class VectorStoreChatMemory implements ChatMemory {
                 metadata.put("timestamp", LocalDateTime.now().toString());
                 metadata.put("message_type", "chat");
                 
-                Document document = new Document(message.getContent(), metadata);
+                Document document = new Document(message.getText(), metadata);
                 documents.add(document);
             }
             
@@ -72,7 +92,9 @@ public class VectorStoreChatMemory implements ChatMemory {
             log.error("添加消息到VectorStore记忆失败: {}", e.getMessage());
         }
     }
-    
+
+
+
     @Override
     public void clear(String conversationId) {
         // VectorStore通常不支持直接删除特定会话的数据
@@ -85,7 +107,7 @@ public class VectorStoreChatMemory implements ChatMemory {
      */
     private Message documentToMessage(Document document) {
         String role = (String) document.getMetadata().get("role");
-        String content = document.getContent();
+        String content = document.getText();
         
         switch (role) {
             case "UserMessage":

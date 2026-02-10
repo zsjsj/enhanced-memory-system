@@ -29,6 +29,8 @@ public class EnhancedMemoryManager {
     @Autowired(required = false)
     private VectorStore vectorStore;
     
+    private boolean vectorStoreAvailable = false;
+    
     @Autowired(required = false)
     private ChatClient chatClient;
     
@@ -429,5 +431,32 @@ public class EnhancedMemoryManager {
         } catch (Exception e) {
             log.error("清除会话记忆失败: {}", e.getMessage());
         }
+    }
+    
+    /**
+     * 检查并更新VectorStore可用性状态
+     */
+    public void checkVectorStoreAvailability() {
+        try {
+            if (vectorStore != null) {
+                // 尝试执行一个简单的操作来验证VectorStore是否工作正常
+                vectorStore.similaritySearch(SearchRequest.query("test").withTopK(1));
+                vectorStoreAvailable = true;
+                log.info("VectorStore连接正常");
+            } else {
+                vectorStoreAvailable = false;
+                log.warn("VectorStore未配置");
+            }
+        } catch (Exception e) {
+            vectorStoreAvailable = false;
+            log.error("VectorStore连接异常: {}", e.getMessage());
+        }
+    }
+    
+    /**
+     * 获取VectorStore可用性状态
+     */
+    public boolean isVectorStoreAvailable() {
+        return vectorStoreAvailable;
     }
 }

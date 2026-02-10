@@ -19,7 +19,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <java.version>21</java.version>
     <spring-ai.version>1.1.2</spring-ai.version>
-    <spring-ai-alibaba.version>1.1.0.0-RC2</spring-ai-alibaba.version>
   </properties>
 
   <dependencyManagement>
@@ -30,6 +29,12 @@
         <version>${spring-ai.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <!-- 强制使用官方版本，避免第三方库冲突 -->
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-commons</artifactId>
+        <version>${spring-ai.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -50,36 +55,25 @@
     </dependency>
 
     <!-- Spring AI -->
-<!--    <dependency>-->
-<!--      <groupId>org.springframework.ai</groupId>-->
-<!--      <artifactId>spring-ai-openai-spring-boot-starter</artifactId>-->
-<!--      &lt;!&ndash;      <version>1.0.0-M6</version>&ndash;&gt;-->
-<!--    </dependency>-->
-<!--    <dependency>-->
-<!--      <groupId>org.springframework.ai</groupId>-->
-<!--      <artifactId>spring-ai-elasticsearch-store-spring-boot-starter</artifactId>-->
-<!--      &lt;!&ndash;    <version>1.0.0-M6</version>&ndash;&gt;-->
-<!--    </dependency>-->
-<!--    <dependency>-->
-<!--      <groupId>org.springframework.ai</groupId>-->
-<!--      <artifactId>spring-ai-redis-store-spring-boot-starter</artifactId>-->
-<!--      &lt;!&ndash;      <version>1.0.0-M6</version>&ndash;&gt;-->
-<!--    </dependency>-->
+
     <dependency>
       <groupId>io.github.pig-mesh.ai</groupId>
       <artifactId>spring-ai-openai-spring-boot-starter</artifactId>
       <version>1.1.2</version>
     </dependency>
-    <dependency>
-      <groupId>io.github.pig-mesh.ai</groupId>
-      <artifactId>spring-ai-core</artifactId>
-      <version>1.1.2</version>
-    </dependency>
+    <!-- 注意：移除了重复的spring-ai-core依赖，因为starter已经包含它 -->
     <dependency>
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-openai</artifactId>
       <version>1.1.2</version>
     </dependency>
+
+    <dependency>
+      <groupId>io.github.pig-mesh.ai</groupId>
+      <artifactId>spring-ai-core</artifactId>
+      <version>1.1.2</version> <!-- 请根据实际需求调整版本 -->
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-elasticsearch-store</artifactId>
@@ -89,14 +83,33 @@
     <dependency>
       <groupId>co.elastic.clients</groupId>
       <artifactId>elasticsearch-java</artifactId>
-      <version>8.13.3</version>
+      <version>8.18.8</version>
     </dependency>
 
     <dependency>
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-starter-vector-store-elasticsearch</artifactId>
       <version>1.1.2</version>
+<!--      <exclusions>-->
+<!--        <exclusion>-->
+<!--          <groupId>org.springframework.ai</groupId>-->
+<!--          <artifactId>spring-ai-commons</artifactId>-->
+<!--        </exclusion>-->
+<!--      </exclusions>-->
     </dependency>
+
+
+<!--    <dependency>-->
+<!--      <groupId>org.springframework.ai</groupId>-->
+<!--      <artifactId>spring-ai-transformers</artifactId>-->
+<!--      <version>1.1.2</version>-->
+<!--    </dependency>-->
+
+<!--    <dependency>-->
+<!--      <groupId>com.microsoft.onnxruntime</groupId>-->
+<!--      <artifactId>onnxruntime</artifactId>-->
+<!--      <version>1.17.0</version>-->
+<!--    </dependency>-->
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -130,6 +143,22 @@
     </dependency>
   </dependencies>
 
+  <repositories>
+    <repository>
+      <id>spring-milestones</id>
+      <name>Spring Milestones</name>
+      <url>https://repo.spring.io/milestone</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
+      <id>central</id>
+      <name>Maven Central</name>
+      <url>https://repo1.maven.org/maven2</url>
+    </repository>
+  </repositories>
+  
   <build>
     <plugins>
       <plugin>

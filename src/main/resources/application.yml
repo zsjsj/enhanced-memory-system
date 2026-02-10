@@ -4,6 +4,8 @@ server:
 spring:
   elasticsearch:
     uris: http://localhost:9200
+    username: 
+    password:
   autoconfigure:
     exclude:
       - org.springframework.ai.autoconfigure.vectorstore.elasticsearch.ElasticsearchVectorStoreAutoConfiguration
@@ -26,6 +28,9 @@ spring:
 
   # Spring AI 配置
   ai:
+    transformer:
+      auto-download: false
+      model-path: classpath:models/sall-MiniLM-L6-v2/
     openai:
       api-key: sk-bbf009cc12d34103bea1f03058a4d387
       base-url: https://api.deepseek.com
@@ -34,13 +39,17 @@ spring:
           model: deepseek-chat
           temperature: 0.7
           max-tokens: 2000
-
+      embedding:
+          api-key: sk-f8015d86c8d94151ab5a6f390d0061e4
+          model: text-embedding-3-small
+          dimensions: 1536
     # 向量存储配置
-    elasticsearch:
-      index-name: chat_memory_index # ES 索引名称
-      dimensions: 1536             # 向量维度
-      similarity: cosine
-      initialize-schema: true
+    vectorstore:
+      elasticsearch:
+        index-name: chat_memory_index
+        dimensions: 1536
+        similarity: COSINE
+        initialize-schema: true
 
     # Redis 存储配置
     redis-store:
