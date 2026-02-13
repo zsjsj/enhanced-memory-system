@@ -40,7 +40,7 @@ public class EnhancedMemoryManager {
     @Value("${memory.short-term.ttl-hours:24}")
     private int shortTermTTLHours;
     
-    @Value("${memory.long-term.similarity-threshold:0.7}")
+    @Value("${memory.long-term.similarity-threshold:0.5}")
     private double similarityThreshold;
     
     @Value("${memory.long-term.top-k:5}")
@@ -228,12 +228,12 @@ public class EnhancedMemoryManager {
      */
     public List<Document> getRelevantLongTermMemory(String sessionId, String query) {
         try {
-            SearchRequest request = SearchRequest.query(query)
-                .withTopK(topK)
-                .withSimilarityThreshold(similarityThreshold)
-                .withFilterExpression(
+            SearchRequest request = SearchRequest.builder().query(query)
+                .topK(topK)
+                .similarityThreshold(similarityThreshold)
+                    .filterExpression(
                     String.format("session_id == \"%s\"", sessionId)  // 修正语法：使用 == 和双引号
-                );
+                ).build();
             
             List<Document> documents = vectorStore.similaritySearch(request);
             
@@ -285,7 +285,7 @@ public class EnhancedMemoryManager {
         try {
             double importance = calculateConversationImportance(userMessage, assistantMessage);
             
-            if (importance > 0.6) { // 重要性阈值
+            if (importance > 0) { // 重要性阈值
                 String combinedContent = String.format("用户: %s\n助手: %s", 
                                                      userMessage, assistantMessage);
                 
@@ -440,7 +440,7 @@ public class EnhancedMemoryManager {
         try {
             if (vectorStore != null) {
                 // 尝试执行一个简单的操作来验证VectorStore是否工作正常
-                vectorStore.similaritySearch(SearchRequest.query("test").withTopK(1));
+                vectorStore.similaritySearch(SearchRequest.builder().query("test").topK(1).build());
                 vectorStoreAvailable = true;
                 log.info("VectorStore连接正常");
             } else {

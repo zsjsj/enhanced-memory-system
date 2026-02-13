@@ -28,9 +28,9 @@ spring:
 
   # Spring AI 配置
   ai:
-    transformer:
+    transformers:  # 修复：从 transformer 改为 transformers
       auto-download: false
-      model-path: classpath:models/sall-MiniLM-L6-v2/
+      model-path: classpath:models/all-MiniLM-L6-v2/  # 修复：路径拼写错误
     openai:
       api-key: sk-bbf009cc12d34103bea1f03058a4d387
       base-url: https://api.deepseek.com
@@ -39,15 +39,12 @@ spring:
           model: deepseek-chat
           temperature: 0.7
           max-tokens: 2000
-      embedding:
-          api-key: sk-f8015d86c8d94151ab5a6f390d0061e4
-          model: text-embedding-3-small
-          dimensions: 1536
+
     # 向量存储配置
     vectorstore:
       elasticsearch:
         index-name: chat_memory_index
-        dimensions: 1536
+        dimensions: 384
         similarity: COSINE
         initialize-schema: true
 
@@ -66,7 +63,7 @@ memory:
     max-messages: 10
     ttl-hours: 24
   long-term:
-    similarity-threshold: 0.7
+    similarity-threshold: 0.3
     top-k: 5
   summary:
     enable: true

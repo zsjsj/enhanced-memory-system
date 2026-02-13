@@ -44,9 +44,9 @@ public class DeepSeekConfig {
     @Bean
     public OpenAiChatModel deepSeekChatModel(OpenAiApi openAiApi) {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
-            .withModel(model)
-            .withTemperature(temperature.floatValue())
-            .withMaxTokens(maxTokens)
+                .model(model)
+            .temperature(temperature)
+                .maxTokens(maxTokens)
             .build();
 
         OpenAiChatModel chatModel = new OpenAiChatModel(openAiApi, options);

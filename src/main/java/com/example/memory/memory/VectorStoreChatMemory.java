@@ -34,7 +34,7 @@ public class VectorStoreChatMemory implements ChatMemory {
     }
     
     @Override
-    public List<Message> get(String conversationId) {
+    public List<Message> get(String conversationId, int maxMessages) {
         try {
             if (vectorStore == null) {
                 log.debug("VectorStore为空，无法检索聊天记忆");
@@ -42,7 +42,7 @@ public class VectorStoreChatMemory implements ChatMemory {
             }
 
       // 执行搜索请求
-            SearchRequest searchRequest = SearchRequest.query(conversationId).withTopK(10);
+            SearchRequest searchRequest = SearchRequest.builder().query(conversationId).topK(10).build();
 
 
             List<Document> documents = vectorStore.similaritySearch(searchRequest);
