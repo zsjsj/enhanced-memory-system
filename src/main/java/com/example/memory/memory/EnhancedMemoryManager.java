@@ -10,6 +10,7 @@ import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 // import org.springframework.ai.vectorstore.elasticsearch.ElasticsearchVectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
@@ -31,8 +32,8 @@ public class EnhancedMemoryManager {
     
     private boolean vectorStoreAvailable = false;
     
-    @Autowired(required = false)
-    private ChatClient chatClient;
+    // 移除ChatClient的字段依赖，改为方法参数传递
+    // private ChatClient chatClient;
     
     @Value("${memory.short-term.max-messages:10}")
     private int maxShortTermMessages;
@@ -302,10 +303,9 @@ public class EnhancedMemoryManager {
      */
     private void generateSessionSummary(String sessionId) {
         try {
-            if (chatClient == null) {
-                log.warn("ChatClient未配置，跳过摘要生成");
-                return;
-            }
+            // 暂时禁用AI摘要生成功能，避免循环依赖
+            // 在实际使用中可以通过服务层传入ChatClient来实现
+            log.debug("会话摘要生成功能暂时禁用，sessionId: {}", sessionId);
             
             List<ChatMessage> messages = getShortTermMemory(sessionId);
             if (messages.isEmpty()) return;

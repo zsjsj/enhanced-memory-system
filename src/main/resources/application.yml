@@ -54,6 +54,17 @@ spring:
         key-prefix: "chat:memory:"
         ttl: 1h
 
+# 日志配置
+logging:
+  level:
+    com.example.memory: DEBUG
+    org.springframework.ai: DEBUG
+    org.springframework.ai.chat.client: TRACE
+    org.springframework.ai.chat.client.advisor: DEBUG
+    org.springframework.web: DEBUG
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
 # DeepSeek API 配置
 # DEEPSEEK_API_KEY环境变量需要设置为你的DeepSeek API密钥
 
@@ -63,7 +74,7 @@ memory:
     max-messages: 10
     ttl-hours: 24
   long-term:
-    similarity-threshold: 0.3
+    similarity-threshold: 0.6
     top-k: 5
   summary:
     enable: true

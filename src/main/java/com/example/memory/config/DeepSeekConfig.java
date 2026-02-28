@@ -60,10 +60,9 @@ public class DeepSeekConfig {
     }
 
     /**
-     * 配置DeepSeek ChatClient（主Bean）
+     * 配置DeepSeek ChatClient（备用Bean）
      */
     @Bean
-    @Primary
     public ChatClient deepSeekChatClient(OpenAiChatModel deepSeekChatModel) {
         ChatClient chatClient = ChatClient.builder(deepSeekChatModel).build();
         log.info("DeepSeek ChatClient配置完成");

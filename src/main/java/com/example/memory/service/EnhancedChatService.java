@@ -65,7 +65,26 @@ public class EnhancedChatService {
             return "抱歉，处理您的请求时出现了问题。";
         }
     }
-    
+    /**
+     * 简化的聊天服务（不使用增强记忆）
+     * 用于对比测试
+     */
+    public String chatWithoutMemory(String userMessage) {
+        try {
+            log.debug("处理无记忆聊天请求: {}", userMessage);
+
+            String response = chatClient.prompt()
+                    .user(userMessage)
+                    .call()
+                    .content();
+
+            return response;
+
+        } catch (Exception e) {
+            log.error("无记忆聊天失败: {}", e.getMessage(), e);
+            return "抱歉，处理您的请求时出现了问题。";
+        }
+    }
     /**
      * 构建增强提示词
      */
@@ -122,16 +141,16 @@ public class EnhancedChatService {
     private double calculateMessageImportance(String message) {
         // 基于消息长度和关键词
         double lengthFactor = Math.min(message.length() / 200.0, 1.0);
-        
+
         // 检测疑问词
-        boolean hasQuestion = message.contains("?") || 
-                             message.contains("吗") || 
+        boolean hasQuestion = message.contains("?") ||
+                             message.contains("吗") ||
                              message.contains("如何") ||
                              message.contains("什么") ||
                              message.contains("为什么");
-        
+
         double questionFactor = hasQuestion ? 0.3 : 0.1;
-        
+
         // 检测重要性关键词
         String[] importantWords = {"重要", "紧急", "关键", "必须", "一定要"};
         double keywordFactor = 0.0;
@@ -140,7 +159,7 @@ public class EnhancedChatService {
                 keywordFactor += 0.1;
             }
         }
-        
+
         return Math.min(lengthFactor + questionFactor + keywordFactor, 1.0);
     }
     

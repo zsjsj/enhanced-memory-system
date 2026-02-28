@@ -18,10 +18,7 @@ import org.springframework.context.annotation.Primary;
  */
 @Slf4j
 @Configuration
-@RequiredArgsConstructor
 public class AdvisorConfig {
-    
-    private final SimpleMemoryAdvisor simpleMemoryAdvisor;
     
     /**
      * 配置聊天记忆存储
@@ -40,7 +37,8 @@ public class AdvisorConfig {
      */
     @Bean
     @Primary
-    public ChatClient enhancedChatClient(OpenAiChatModel chatModel, ChatMemory chatMemory) {
+    public ChatClient enhancedChatClient(OpenAiChatModel chatModel, ChatMemory chatMemory, 
+                                        SimpleMemoryAdvisor simpleMemoryAdvisor) {
         ChatClient.Builder builder = ChatClient.builder(chatModel);
         
         // 添加记忆Advisor
