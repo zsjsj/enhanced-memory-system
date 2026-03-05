@@ -65,6 +65,49 @@ public class EnhancedChatService {
             return "抱歉，处理您的请求时出现了问题。";
         }
     }
+
+
+    public String chatWithEnhancedMemoryAdvisor(String sessionId, String userMessage) {
+        try {
+//            // 1. 获取相关记忆
+//            List<ChatMessage> shortTermMemory = memoryManager.getShortTermMemory(sessionId);
+//            List<Document> longTermMemory = memoryManager.getRelevantLongTermMemory(sessionId, userMessage);
+//            String sessionSummary = memoryManager.getSessionSummary(sessionId);
+//
+//            // 2. 构建增强的提示词
+//            String enhancedPrompt = buildEnhancedPrompt(
+//                    userMessage, shortTermMemory, longTermMemory, sessionSummary
+//            );
+//
+//            log.debug("增强后的提示词长度: {}", enhancedPrompt.length());
+
+            // 3. 调用DeepSeek API
+            String assistantResponse = chatClient.prompt()
+                    .user(userMessage)
+                    .advisors(advisorSpec -> advisorSpec.param("sessionId", sessionId))
+                    .call()
+                    .content();
+
+            // 4. 创建消息对象
+            ChatMessage userMsg = new ChatMessage("user", userMessage);
+            userMsg.setImportance(calculateMessageImportance(userMessage));
+
+            ChatMessage assistantMsg = new ChatMessage("assistant", assistantResponse);
+            assistantMsg.setImportance(calculateMessageImportance(assistantResponse));
+
+            // 5. 更新记忆
+            memoryManager.updateShortTermMemory(sessionId, userMsg, assistantMsg);
+
+            // 6. 保存重要对话到长期记忆
+            memoryManager.saveImportantConversation(sessionId, userMessage, assistantResponse);
+
+            return assistantResponse;
+
+        } catch (Exception e) {
+            log.error("增强记忆聊天失败: {}", e.getMessage(), e);
+            return "抱歉，处理您的请求时出现了问题。";
+        }
+    }
     /**
      * 简化的聊天服务（不使用增强记忆）
      * 用于对比测试

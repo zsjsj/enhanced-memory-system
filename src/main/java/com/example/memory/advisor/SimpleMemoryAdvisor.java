@@ -58,14 +58,17 @@ public class SimpleMemoryAdvisor implements CallAroundAdvisor {
             // 构建增强提示词
             String enhancedPrompt = buildEnhancedPrompt(userMessage, shortTermMemory, longTermMemory, sessionSummary);
             log.info("=== 构建的增强提示词 ===\n{}\n=======================", enhancedPrompt);
-            
+
+            AdvisedRequest modifiedRequest = AdvisedRequest.from(advisedRequest).userText(enhancedPrompt).build();
+
             // 由于Spring AI Advisor限制，无法直接修改请求内容
             // 将增强提示词存储到上下文中，供后续处理使用
-            advisedRequest.adviseContext().put("enhancedPrompt", enhancedPrompt);
-            advisedRequest.adviseContext().put("hasMemoryContext", true);
-            
+            modifiedRequest.adviseContext().put("enhancedPrompt", enhancedPrompt);
+            modifiedRequest.adviseContext().put("hasMemoryContext", true);
+
+
             // 继续执行调用链
-            AdvisedResponse response = chain.nextAroundCall(advisedRequest);
+            AdvisedResponse response = chain.nextAroundCall(modifiedRequest);
             
             // 响应后更新记忆
             updateMemoryAfterResponse(sessionId, userMessage, response);

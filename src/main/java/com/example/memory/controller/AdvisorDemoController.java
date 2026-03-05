@@ -45,7 +45,7 @@ public class AdvisorDemoController {
         log.info("Advisor模式聊天请求 - sessionId: {}, message: {}", sessionId, message);
         
         long startTime = System.currentTimeMillis();
-        String response = chatService.chatWithEnhancedMemory(sessionId, message);
+        String response = chatService.chatWithEnhancedMemoryAdvisor(sessionId, message);
         long endTime = System.currentTimeMillis();
         
         Map<String, Object> result = new HashMap<>();
@@ -119,7 +119,7 @@ public class AdvisorDemoController {
             String message = messages.get(i);
             long startTime = System.currentTimeMillis();
             
-            String response = chatService.chatWithEnhancedMemory(sessionId, message);
+            String response = chatService.chatWithEnhancedMemoryAdvisor(sessionId, message);
             
             long endTime = System.currentTimeMillis();
             
